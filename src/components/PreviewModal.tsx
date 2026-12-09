@@ -1,7 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { highlightLines, isJavaFile, type TokenType } from "@/lib/highlight";
 import type { PreviewState } from "@/lib/types";
+
+const TOKEN_CLASSES: Record<TokenType, string> = {
+  plain: "text-zinc-200",
+  comment: "text-zinc-500 italic",
+  string: "text-emerald-400",
+  keyword: "text-violet-400",
+  type: "text-amber-300",
+  annotation: "text-yellow-400",
+  number: "text-orange-400",
+  method: "text-sky-400",
+  constant: "text-orange-300",
+  operator: "text-cyan-300",
+  punctuation: "text-zinc-400",
+};
 
 export default function PreviewModal({
   preview,
@@ -26,10 +41,20 @@ export default function PreviewModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const lines = useMemo(
-    () => (preview.content ? preview.content.split(/\r?\n/) : []),
-    [preview.content]
+  const highlightedLines = useMemo(
+    () => highlightLines(preview.key, preview.content),
+    [preview.key, preview.content]
   );
+
+  const lines = useMemo(
+    () =>
+      highlightedLines === null && preview.content
+        ? preview.content.split(/\r?\n/)
+        : [],
+    [highlightedLines, preview.content]
+  );
+
+  const showJavaBadge = isJavaFile(preview.key);
 
   async function copy() {
     try {
@@ -54,9 +79,16 @@ export default function PreviewModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 bg-zinc-900 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-mono text-zinc-100 truncate min-w-0">
-            /{preview.key}
-          </p>
+          <div className="flex items-center gap-2 min-w-0">
+            <p className="text-sm font-mono text-zinc-100 truncate min-w-0">
+              /{preview.key}
+            </p>
+            {showJavaBadge && (
+              <span className="shrink-0 text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-amber-300">
+                Java
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             {!preview.loading && !preview.error && (
               <button
@@ -93,16 +125,40 @@ export default function PreviewModal({
           ) : (
             <table className="w-full border-collapse">
               <tbody>
-                {lines.map((line, i) => (
-                  <tr key={i} className="hover:bg-zinc-900/60">
-                    <td className="select-none pr-4 text-right text-zinc-600 align-top w-10">
-                      {i + 1}
-                    </td>
-                    <td className="whitespace-pre text-zinc-200">
-                      {line || " "}
-                    </td>
-                  </tr>
-                ))}
+                {highlightedLines !== null
+                  ? highlightedLines.map((tokens, i) => (
+                      <tr key={i} className="hover:bg-zinc-900/60">
+                        <td className="select-none pr-4 text-right text-zinc-600 align-top w-10">
+                          {i + 1}
+                        </td>
+                        <td className="whitespace-pre text-zinc-200">
+                          {tokens.length === 0
+                            ? " "
+                            : tokens.map((token, j) =>
+                                token.type === "plain" ? (
+                                  <Fragment key={j}>{token.value}</Fragment>
+                                ) : (
+                                  <span
+                                    key={j}
+                                    className={TOKEN_CLASSES[token.type]}
+                                  >
+                                    {token.value}
+                                  </span>
+                                )
+                              )}
+                        </td>
+                      </tr>
+                    ))
+                  : lines.map((line, i) => (
+                      <tr key={i} className="hover:bg-zinc-900/60">
+                        <td className="select-none pr-4 text-right text-zinc-600 align-top w-10">
+                          {i + 1}
+                        </td>
+                        <td className="whitespace-pre text-zinc-200">
+                          {line || " "}
+                        </td>
+                      </tr>
+                    ))}
               </tbody>
             </table>
           )}
