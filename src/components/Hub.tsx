@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest, xhrUpload } from "@/lib/api";
-import { BINARY_EXT_RE, getFileName, getFolderDir } from "@/lib/format";
+import { BINARY_EXT_RE, IMAGE_EXT_RE, getFileName, getFolderDir } from "@/lib/format";
 import {
   UnauthorizedError,
   type Banner,
@@ -223,15 +223,39 @@ export default function Hub({
 
   const openPreview = useCallback(
     async (file: FileItem) => {
+      const isImage = IMAGE_EXT_RE.test(file.key);
+      const kind = isImage ? "image" : "code";
       const fail = (error: string) =>
-        setPreview({ key: file.key, content: "", loading: false, error });
+        setPreview({ key: file.key, kind, content: "", loading: false, error });
+
+      if (isImage) {
+        setPreview({ key: file.key, kind: "image", content: "", loading: true, error: null });
+        try {
+          const data = await apiRequest<{ url: string }>("/api/files", password, {
+            method: "POST",
+            body: { key: file.key, mode: "view" },
+          });
+          setPreview({
+            key: file.key,
+            kind: "image",
+            content: "",
+            imageUrl: data.url,
+            loading: false,
+            error: null,
+          });
+        } catch (err) {
+          if (err instanceof UnauthorizedError) onLogout();
+          else fail(err instanceof Error ? err.message : "Failed to preview image");
+        }
+        return;
+      }
 
       if (BINARY_EXT_RE.test(file.key))
         return fail("Binary or archive file cannot be previewed. Use Raw or Download.");
       if (file.size > 2 * 1024 * 1024)
         return fail("File exceeds 2 MB preview limit. Use Raw or Download.");
 
-      setPreview({ key: file.key, content: "", loading: true, error: null });
+      setPreview({ key: file.key, kind: "code", content: "", loading: true, error: null });
       try {
         const data = await apiRequest<{ content: string }>("/api/files", password, {
           method: "POST",
@@ -239,6 +263,7 @@ export default function Hub({
         });
         setPreview({
           key: file.key,
+          kind: "code",
           content: data.content ?? "",
           loading: false,
           error: null,
@@ -249,6 +274,33 @@ export default function Hub({
       }
     },
     [password, onLogout]
+  );
+
+  const renameFile = useCallback(
+    async (key: string, newName: string): Promise<boolean> => {
+      setBanner(null);
+      try {
+        const data = await apiRequest<{ newKey: string }>(
+          "/api/files",
+          password,
+          {
+            method: "PATCH",
+            body: { key, newName },
+          }
+        );
+        setPreview((p) => (p?.key === key ? { ...p, key: data.newKey } : p));
+        await refresh();
+        showStatus(
+          "success",
+          `Renamed ${getFileName(key)} to ${getFileName(data.newKey)}`
+        );
+        return true;
+      } catch (err) {
+        handleError(err, "Could not rename file");
+        return false;
+      }
+    },
+    [password, refresh, showStatus, handleError]
   );
 
   const deleteFile = useCallback(
@@ -300,6 +352,7 @@ export default function Hub({
     onPreview: openPreview,
     onViewRaw: (key) => void openSigned(key, "view"),
     onDownload: (key) => void openSigned(key, "download"),
+    onRename: renameFile,
     onDelete: (key) => void deleteFile(key),
   };
 

@@ -1,3 +1,6 @@
+export const IMAGE_EXT_RE =
+  /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i;
+
 export const BINARY_EXT_RE =
   /\.(zip|tar|gz|7z|rar|pdf|png|jpe?g|gif|webp|ico|svgz|mp3|mp4|wav|webm|exe|dll|so|dylib|class|jar|war|bin|woff2?|ttf|eot)$/i;
 

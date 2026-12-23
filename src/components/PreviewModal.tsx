@@ -32,6 +32,9 @@ export default function PreviewModal({
   onError: (msg: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [imageErrorKey, setImageErrorKey] = useState<string | null>(null);
+  const isImage = preview.kind === "image";
+  const imageError = isImage && imageErrorKey === preview.key;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -42,19 +45,19 @@ export default function PreviewModal({
   }, [onClose]);
 
   const highlightedLines = useMemo(
-    () => highlightLines(preview.key, preview.content),
-    [preview.key, preview.content]
+    () => (isImage ? null : highlightLines(preview.key, preview.content)),
+    [isImage, preview.key, preview.content]
   );
 
   const lines = useMemo(
     () =>
-      highlightedLines === null && preview.content
+      !isImage && highlightedLines === null && preview.content
         ? preview.content.split(/\r?\n/)
         : [],
-    [highlightedLines, preview.content]
+    [isImage, highlightedLines, preview.content]
   );
 
-  const showJavaBadge = isJavaFile(preview.key);
+  const showJavaBadge = !isImage && isJavaFile(preview.key);
 
   async function copy() {
     try {
@@ -83,6 +86,11 @@ export default function PreviewModal({
             <p className="text-sm font-mono text-zinc-100 truncate min-w-0">
               /{preview.key}
             </p>
+            {isImage && (
+              <span className="shrink-0 text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-emerald-300">
+                Image
+              </span>
+            )}
             {showJavaBadge && (
               <span className="shrink-0 text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-amber-300">
                 Java
@@ -90,7 +98,7 @@ export default function PreviewModal({
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {!preview.loading && !preview.error && (
+            {!isImage && !preview.loading && !preview.error && (
               <button
                 onClick={copy}
                 className="px-3 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors"
@@ -116,12 +124,28 @@ export default function PreviewModal({
         <div className="flex-1 overflow-auto p-4 bg-zinc-950 font-mono text-xs leading-6">
           {preview.loading ? (
             <div className="py-12 text-center text-zinc-400">
-              Loading file contents...
+              {isImage ? "Loading image preview..." : "Loading file contents..."}
             </div>
           ) : preview.error ? (
             <div className="py-10 text-center text-zinc-400">
               <p>{preview.error}</p>
             </div>
+          ) : isImage ? (
+            imageError || !preview.imageUrl ? (
+              <div className="py-10 text-center text-zinc-400">
+                <p>Could not render image preview. Try Raw or Download.</p>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center min-h-[240px] rounded-xl border border-zinc-800 bg-[repeating-conic-gradient(#18181b_0%_25%,#09090b_0%_50%)] bg-[length:20px_20px] p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={preview.imageUrl}
+                  alt={preview.key}
+                  className="max-w-full max-h-[70vh] object-contain rounded"
+                  onError={() => setImageErrorKey(preview.key)}
+                />
+              </div>
+            )
           ) : (
             <table className="w-full border-collapse">
               <tbody>

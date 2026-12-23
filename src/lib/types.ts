@@ -6,7 +6,9 @@ export interface FileItem {
 
 export interface PreviewState {
   key: string;
+  kind: "code" | "image";
   content: string;
+  imageUrl?: string;
   loading: boolean;
   error: string | null;
 }
